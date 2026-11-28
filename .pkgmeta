@@ -1,0 +1,12 @@
+# Neutze's Core: built by .github/workflows/release.yml (BigWigsMods packager).
+package-as: NeutzePantry
+
+ignore:
+  - README.md
+  - .github
+  - art
+  - screenshots
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
