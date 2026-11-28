@@ -198,8 +198,13 @@ function BF.Money(c)
   return neg .. table.concat(parts, " ")
 end
 
+-- Never a consumable: recipes (their tooltip quotes the food they teach, "Recipe: Mudjaw Snapper" landed in the
+-- Well Fed slot, Johannes 2026-11-28), quest items and keys. By item class, not by name.
+local NOT_CONSUMABLE = { [9] = true, [12] = true, [13] = true }
 local function Ignored(id)
-  return BuffetDB and BuffetDB.ignoredItems and BuffetDB.ignoredItems[id]
+  if BuffetDB and BuffetDB.ignoredItems and BuffetDB.ignoredItems[id] then return true end
+  local class = BF.ItemClass(id)
+  return class and NOT_CONSUMABLE[class] or false
 end
 
 local function Numbers(part)

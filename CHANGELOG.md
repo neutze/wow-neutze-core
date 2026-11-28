@@ -2,6 +2,7 @@
 
 ## v0.1.0 — 2026-11-28
 - First release as its own add-on (before, part of the Neutze's Pantry download).
+- Recipes, quest items and keys are never picked for a macro (a "Recipe: Mudjaw Snapper" was taken for Well Fed food).
 - Every price shows as gold, silver and copper, each in its coin's colour with its coin icon (Best Buys, Junk, Repair, Restock), never as a bare copper number.
 - Glow: an empty Pantry macro (elixir, whetstone, ...) is red straight after a /reload too; before, the golden buff glow showed until the first bag scan.
 - Options open at once: every Neutze page is built in the background a few seconds after login (one every 0.1 s, never in combat), at the width the options window had last time, and kept; button tooltips use the last bag scan instead of scanning again; Best Buys fills its list in place instead of rebuilding.
