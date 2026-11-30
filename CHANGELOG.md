@@ -3,6 +3,7 @@
 ## v0.1.0 — 2026-11-30
 - First login: one chat line says where the options are (`/np`, Options > AddOns > Neutze's).
 - One entry in the options, **Neutze's**: every Neutze add-on's page sits below it (Pantry pages first, then Glow, Self Buffs and the quality-of-life ones). Before, there were four top-level entries.
+- `/np order` sets the order of the Pantry pages in the options (`/np order reset` goes back); a page can be shown only for one class (`NeutzePantryDB.pageClass`, e.g. Ammunition for hunters), its macros keep working.
 - Macros pick only items you can use: an item whose tooltip says "Requires Level N" above your level is skipped (setting `NeutzePantryDB.usableOnly`), and they update on level-up.
 - Macros update the next frame after your bags change (at most 5 times a second), at once when a fight ends, 1 second after loading.
 - Empty-macro icons: Major Mageblood for the Mana Regen elixir, Draenic Wisdom for the Spirit elixir.

@@ -847,11 +847,43 @@ local function SpecRow(anchor)
   return note
 end
 
+-- Page order and which pages show, both settings (Johannes, 2026-11-30: "move elixirs after basics, then weapon
+-- stones, then protection, then battle, then scrolls, and ammunition only for hunters"):
+--  * NeutzePantryDB.pageOrder = { "basic", "elixir", ... } (section kinds): listed pages first, in that order, the
+--    rest after them in their usual order. Set with /np order <kinds> (/np order reset); takes effect after /reload.
+--  * NeutzePantryDB.pageClass = { ammo = "HUNTER" }: that page only shows for that class (its macros keep working).
+local function Display(sec)
+  local order = NeutzePantryDB and NeutzePantryDB.pageOrder
+  if type(order) == "table" and sec.kind then
+    for i, k in ipairs(order) do if k == sec.kind then return i end end
+  end
+  return 100 + (sec.display or sec.order)
+end
+BF.Display = Display
+local function Shown(sec)
+  local only = NeutzePantryDB and type(NeutzePantryDB.pageClass) == "table" and sec.kind and NeutzePantryDB.pageClass[sec.kind]
+  if not only then return true end
+  local _, class = UnitClass("player")
+  return class == only
+end
 local function SortedSections()
   local list = {}
-  for _, sec in ipairs(BF.sections) do list[#list + 1] = sec end
-  table.sort(list, function(a, b) return (a.display or a.order) < (b.display or b.order) end)
+  for _, sec in ipairs(BF.sections) do if Shown(sec) then list[#list + 1] = sec end end
+  table.sort(list, function(a, b) return Display(a) < Display(b) end)
   return list
+end
+BF.commands = BF.commands or {}
+BF.commands.order = function(rest)
+  NeutzePantryDB = NeutzePantryDB or {}
+  if rest == "reset" then NeutzePantryDB.pageOrder = nil
+  elseif rest ~= "" then
+    local t = {}
+    for k in rest:gmatch("%S+") do t[#t + 1] = k end
+    NeutzePantryDB.pageOrder = t
+  end
+  local kinds = {}
+  for _, sec in ipairs(SortedSections()) do if sec.kind then kinds[#kinds + 1] = sec.kind .. " (" .. (sec.page or sec.title) .. ")" end end
+  BF.Print("page order: " .. table.concat(kinds, ", ") .. (rest ~= "" and " (after /reload)" or ""))
 end
 local function PageName(sec) return sec.page or sec.title end
 
@@ -1133,7 +1165,7 @@ local function RegisterAll()
     local f = CreateFrame("Frame")
     f.name = PageName(sec)
     Lazy(f, function(self) BuildSection(self, sec) end)
-    queued[#queued + 1] = { page = f, order = sec.display or sec.order, group = sec.group }
+    queued[#queued + 1] = { page = f, order = Display(sec), group = sec.group }
   end
   local function rank(q) local g = GROUPS[q.group or "pantry"]; return g and g.rank or 4 end
   table.sort(queued, function(x, y)
