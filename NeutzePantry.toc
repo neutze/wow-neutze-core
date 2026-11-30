@@ -10,5 +10,7 @@
 ## SavedVariables: NeutzePantryDB
 ## SavedVariablesPerCharacter: NeutzePantryCharDB
 ## X-Part-Of: Neutze's
+## X-Website: https://github.com/neutze/wow-neutze-core
+## X-License: MIT
 
 NeutzePantry.lua

@@ -1158,4 +1158,14 @@ local function RegisterAll()
 end
 local login = CreateFrame("Frame")
 login:RegisterEvent("PLAYER_LOGIN")
-login:SetScript("OnEvent", RegisterAll)
+login:SetScript("OnEvent", function()
+  RegisterAll()
+  -- First login with any Neutze add-on: one line that says where everything is (shown once per account).
+  NeutzePantryDB = NeutzePantryDB or {}
+  if not NeutzePantryDB.welcomed then
+    NeutzePantryDB.welcomed = true
+    C_Timer.After(8, function()
+      print("|cff66ccffNeutze's|r: type |cffffd100/np|r for the options (Options > AddOns > Neutze's). Every part has its own page there.")
+    end)
+  end
+end)
