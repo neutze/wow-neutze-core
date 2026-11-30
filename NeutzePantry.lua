@@ -4,7 +4,7 @@
 --  * Neutze's Pantry (NeutzePantry_Basics, _WellFed, _Elixirs, _Flasks, _Potions, _Protection, _Scrolls, _Juju,
 --    _Runes, _WeaponBuffs, _Ammo, _Dynamite, _Alchemy, _PetFood): sections of macro buttons, each macro always using
 --    the strongest matching item in your bags.
---  * Neutze's Glow, Restock, Best Buys, Self Buffs, Repair, Hush, Companion, Stable, Macros: one job each.
+--  * Neutze's Glow, Restock, Best Buys, Self Buffs, Debuffs, Cooldowns, Repair, Junk, Hush, Cursor Fix, Companion, Stable: one job each.
 NeutzePantry = NeutzePantry or {}
 local BF = NeutzePantry
 
@@ -182,7 +182,11 @@ function BF.Native(cb, label)
     end)
   end
 end
+-- True for a value the client hides from add-ons in combat (Forever): compare or index none of those.
+function BF.Secret(x) return issecretvalue ~= nil and x ~= nil and issecretvalue(x) or false end
 function BF.Print(msg) print("|cff66ccffNeutze's Pantry|r: " .. msg) end
+-- Each add-on prints under its own name, so Repair's line doesn't say Pantry (review, 2026-11-30).
+function BF.Printer(title) return function(msg) print("|cff66ccff" .. title .. "|r: " .. msg) end end
 -- Money as gold, silver and copper, each number in its coin's colour and with its coin icon ("1g 23s 45c"), never a bare copper number (Johannes, 2026-11-28).
 -- Our own: GetCoinTextureString is missing on some clients, and then the add-ons fell back to "12345c".
 local COIN = { "Interface\\MoneyFrame\\UI-GoldIcon", "Interface\\MoneyFrame\\UI-SilverIcon", "Interface\\MoneyFrame\\UI-CopperIcon" }
@@ -378,48 +382,11 @@ function BF.EmptyIcon(sec, c)
 end
 
 -- Macro names are NP + module code + item (NPwfAP = Well Fed, Attack Power), so they sort by module.
--- Cats carry their pre-0.0.2 name in c.old (PantryHP, AutoAP, ...): a Pantry macro still under that name is
--- renamed in place (it stays on your bars); if both names exist, the old one is deleted.
--- Renames macro `old` to `new` when `old` exists on the right tab (General, or this character's tab when
--- perCharacter) and isOurs(body) says we wrote it. If `new` already exists, the old copy is deleted instead.
-function BF.RenameMacro(old, new, isOurs, perCharacter)
-  local oi = GetMacroIndexByName(old)
-  if not oi or oi == 0 then return end
-  local isChar = oi > (MAX_ACCOUNT_MACROS or 120)
-  if isChar ~= (perCharacter and true or false) then return end
-  local _, icon, body = GetMacroInfo(oi)
-  if not body or not isOurs(body) then return end
-  local ni = GetMacroIndexByName(new)
-  if ni and ni > 0 then DeleteMacro(oi) else EditMacro(oi, new, icon, body) end
-end
-local function IsPantryBody(body) return body:find("item:%d") or body:find("Neutze's Pantry", 1, true) end
-local function MigrateNames()
-  local alerts = NeutzePantryCharDB and NeutzePantryCharDB.alerts
-  for _, sec in ipairs(BF.sections) do
-    for _, c in ipairs(sec.cats or {}) do
-      if c.old then
-        BF.RenameMacro(c.old, c.macro, IsPantryBody)
-        if alerts then                                                  -- Alerts settings are keyed by macro name
-          for _, t in ipairs({ alerts.targets or {}, alerts.last or {} }) do
-            if t[c.old] ~= nil and t[c.macro] == nil then t[c.macro], t[c.old] = t[c.old], nil end
-          end
-        end
-      end
-    end
-  end
-end
--- Macros from before the Pantry modules (FoodAuto, Food+, ...) are no longer deleted: that clean-up was for one
--- account, and a public add-on never deletes macros it didn't make (review, 2026-11-29). Renaming our own
--- old Pantry macros (MigrateNames) stays: it only touches macros whose body Pantry wrote.
-local function MigrateAll()
-  MigrateNames()                    -- cheap, and catches macros made on another character later
-end
-BF.MigrateNames = MigrateAll
+-- No renaming of older macro names: a public add-on never renames or deletes a macro by its name alone (review, 2026-11-30).
 
 -- Like Buffet: only macros you created (from the panel) are kept up to date.
 function BF.Update()
   if InCombatLockdown() then return end
-  MigrateAll()
   local best = BF.Scan()
   BF.lastScan = best                         -- kept for tooltips and pages: they don't scan the bags again
   for _, sec in ipairs(BF.sections) do
@@ -505,8 +472,8 @@ function BF.StockDB()
   local d = NeutzePantryCharDB.alerts
   if not d then
     local _, class = UnitClass("player")
-    d = { buff = { food=true, elixir=true, flask=false }, minutes = 0, glowV = 3, chat = true, sound = false, resting = false,
-          restock = { drink = { on=false, stacks=2 }, food = { on=false, stacks=1 }, ammo = { on=(class == "HUNTER"), stacks=3 } },
+    d = { buff = { food=true, elixir=true, flask=false }, minutes = 0, glowV = 3, chat = false, sound = false, resting = false,
+          restock = { drink = { on=false, stacks=2 }, food = { on=false, stacks=1 }, ammo = { on=false, stacks=3 } },
           targets = {}, last = {} }
     NeutzePantryCharDB.alerts = d
   end
@@ -1039,7 +1006,7 @@ local GROUPS = {
   pantry    = { rank = 1, title = "Pantry", text = "food, potions, elixirs and the other consumable macros" },
   glow      = { rank = 2, title = "Glow", text = "how your buttons light up: golden when a buff runs out or a spell is ready, a border and a count when stock is low" },
   selfbuffs = { rank = 3, title = "Self Buffs", text = "the buffs you put on yourself and the debuffs on your target" },
-  qol       = { rank = 4, title = "Quality of life", text = "Repair, Junk, Hush, Companion, Stable, Macros, Cursor Fix" },
+  qol       = { rank = 4, title = "Quality of life", text = "Repair, Junk, Hush, Companion, Stable, Cursor Fix" },
 }
 for _, g in pairs(GROUPS) do g.names = {} end
 Lazy(top, function(frame)
@@ -1069,7 +1036,7 @@ SlashCmdList.NEUTZEPANTRY = function(msg)
     BF.Update()
     local best = BF.Scan()
     for _, sec in ipairs(BF.sections) do
-      if sec.cats then print("|cff66ccffNeutze's Pantry|r — " .. sec.title .. ":") end
+      if sec.cats then print("|cff66ccffNeutze's Pantry|r, " .. sec.title .. ":") end
       for _, c in ipairs(sec.cats or {}) do
         local b = best[sec.kind][c.key]
         if b then print(string.format("  %s: %s (%d)", c.macro, (GetItemInfo(b.id)) or ("item "..b.id), b.v)) end
