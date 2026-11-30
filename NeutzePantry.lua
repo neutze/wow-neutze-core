@@ -264,17 +264,24 @@ local function CachedText(id, bag, slot)
   return name, text
 end
 function BF.Scan()
+  BF.scanMissing = false
   local best = {}
   for _, sec in ipairs(BF.sections) do if sec.kind then best[sec.kind] = {} end end
+  -- Only what you can use now: an item that needs a higher level is left out, so the macro takes the best one you
+  -- can use (Johannes, 2026-11-30). Setting: NeutzePantryDB.usableOnly (default on; false = ignore the level).
+  local myLevel = (NeutzePantryDB and NeutzePantryDB.usableOnly == false) and math.huge or (UnitLevel("player") or 60)
   for bag = 0, 4 do
     for slot = 1, (GetNumSlots(bag) or 0) do
       local id = GetItemID(bag, slot)
       if id and not Ignored(id) then
         local name, text = CachedText(id, bag, slot)
+        if text == "" then BF.scanMissing = true end   -- the game hasn't loaded this item yet: look again shortly
+        local req = tonumber(text:match("requires level (%d+)"))
+        local tooHigh = req and req > myLevel                     -- needs a higher level: skip it
         local p = text:find("use:", 1, true)
         local use = p and text:sub(p) or ""
         local deals = BF.has(use, "inflict", "damage to", "deals ")
-        for _, sec in ipairs(BF.sections) do
+        for _, sec in ipairs(tooHigh and {} or BF.sections) do
           local part = sec.classify and sec.classify(name, text, use, deals)
           if part then Match(sec, part, name, id, best[sec.kind], BF.SlotCount(bag, slot)); break end
         end
@@ -295,8 +302,10 @@ local function BodyFor(sec, c, best)
            or ("#showtooltip\n/run print(\"|cff66ccffNeutze's Pantry|r: no " .. c.label .. " " .. sec.noun .. " in your bags\")")
 end
 
--- When a macro has nothing left to use, it shows an "empty" icon instead of the "?": an empty vial for potions,
--- elixirs, flasks and oils, a plain stone for weapon stones, the Well Fed icon for food, else the icon of the item it used last, else one that
+-- When a macro has nothing left to use, it shows an "empty" icon instead of the "?": for potions, elixirs, flasks,
+-- oils, poisons and stones the icon of the lowest rank of that kind (Minor Healing Potion red, Minor Mana Potion blue,
+-- Elixir of Minor Defense, ...), so you see at a glance what is missing (Johannes, 2026-11-29); an empty vial or a
+-- rough stone where no rank 1 is known, the Well Fed icon for food, else the icon of the item it used last, else one that
 -- fits the module. The body then drops #showtooltip (which would bring the "?" back).
 local GetItemIcon = GetItemIcon or (C_Item and C_Item.GetItemIconByID) or function() end
 local function Tex(name)
@@ -311,7 +320,38 @@ local KIND_ICON = { food = "Spell_Misc_Food", ammo = "INV_Ammo_Arrow_01", explos
                     scroll = "INV_Scroll_03", juju = "INV_Misc_Bag_08", rune = "INV_Misc_Bag_08", petfood = "Spell_Misc_Food" }
 local BASIC_ICON = { hp = "Spell_Misc_Food", food = "Spell_Misc_Food", mp = "INV_Drink_07", drink = "INV_Drink_07",
                      bandage = "INV_Misc_Bandage_15" }
+-- Rank 1 item of each category, by section kind and category key: its icon stands in for the empty one.
+-- A category with no entry, or an item this client doesn't know, keeps the empty vial / rough stone.
+local RANK1 = {
+  basic      = { hppot = 118, mppot = 2455 },               -- Minor Healing Potion, Minor Mana Potion
+  potion     = { rage = 5631, free = 5634, invul = 3387, speed = 2459, haste = 22838, sp = 22839, str = 22828, armor = 22849 },
+  elixir     = { fire = 6373, frost = 17708, shadow = 9264, heal = 22825, sp = 9155, ap = 28102, agi = 2457, str = 2454,
+                 hp = 2458, regen = 3382, armor = 5997, int = 3383,
+                 mp5 = 22840, spi = 32067 },   -- regen: Weak Troll's Blood; mp5: Major Mageblood; spi: Draenic Wisdom
+  -- No Stamina elixir and no Agility / Strength / Stamina / Intellect flask exists in this era: those keep the vial.
+  flask      = { sp = 13512, hp = 13510, mana = 13511, res = 13513, immune = 13506, ap = 22854 },
+  protection = { pfire = 6049, pfrost = 6050, pnature = 6052, pshadow = 6048, parcane = 13461, pholy = 6051 },
+  weapon     = { sharp = 2862, sharpcrit = 18262, weight = 3239, wizard = 20744, manaoil = 20745, undead = 23123,
+                 proc = 3829, instant = 6947, deadly = 2892, wound = 10918, crippling = 3775, mind = 5237 },
+}
+BF.RANK1 = RANK1
+local function Rank1Icon(kind, key)
+  local t = RANK1[kind]
+  if not t then return end
+  if key == "any" and kind == "potion" and BF.PotionOrder then       -- "Best for my class": its first choice
+    for _, k in ipairs(BF.PotionOrder()) do
+      local icon = t[k] and GetItemIcon(t[k])
+      if icon then return icon end
+    end
+    return
+  end
+  return t[key] and GetItemIcon(t[key]) or nil
+end
+BF.Rank1Icon = Rank1Icon
 function BF.NamedIcon(name)
+  if name == "hppot" or name == "mppot" then
+    return Rank1Icon("basic", name) or GetItemIcon(EMPTY_VIAL) or Tex("INV_Drink_06")
+  end
   if name == "vial" then return GetItemIcon(EMPTY_VIAL) or Tex("INV_Drink_06") end
   if name == "food" then return GetItemIcon(BREAD) or Tex("INV_Misc_Food_11") end   -- plain food: bread
   if name == "drink" then return Tex("INV_Drink_07") end
@@ -322,6 +362,8 @@ function BF.IsEmptyBody(body)
 end
 function BF.EmptyIcon(sec, c)
   local k = c.key
+  local r1 = Rank1Icon(sec.kind, k)
+  if r1 then return r1 end
   if VIAL_KINDS[sec.kind] or k == "hppot" or k == "mppot" or (sec.kind == "weapon" and not STONE_KEYS[k]) then
     return GetItemIcon(EMPTY_VIAL) or Tex("INV_Drink_06")
   end
@@ -366,35 +408,11 @@ local function MigrateNames()
     end
   end
 end
--- Older names from before the Pantry modules (the Autopilot era) that have no NP equivalent to rename to.
--- They are deleted, but only from the General tab and only if the macro is nothing but #showtooltip,
--- /use and /run print lines, so a hand-written macro that happens to share a name is left alone.
-BF.LEGACY = { "FoodAuto", "DrinkAuto", "HealthAuto", "ManaAuto", "BandageAuto", "BuffAuto",
-              "Food+", "Drink+", "HP+", "MP+", "Bandage+", "Buff+" }
-local function IsItemOnlyBody(body)
-  local any = false
-  for line in body:gmatch("[^\n]+") do
-    line = line:gsub("^%s+", "")
-    if line ~= "" then
-      if not (line:find("^#show") or line:find("^/use ") or line:find("^/run print%(")) then return false end
-      any = true
-    end
-  end
-  return any
-end
-local function CleanLegacy()
-  for _, name in ipairs(BF.LEGACY) do
-    local i = GetMacroIndexByName(name)
-    if i and i > 0 and i <= (MAX_ACCOUNT_MACROS or 120) then
-      local _, _, body = GetMacroInfo(i)
-      if body and IsItemOnlyBody(body) then DeleteMacro(i) end
-    end
-  end
-end
-local migrated = false
+-- Macros from before the Pantry modules (FoodAuto, Food+, ...) are no longer deleted: that clean-up was for one
+-- account, and a public add-on never deletes macros it didn't make (review, 2026-11-29). Renaming our own
+-- old Pantry macros (MigrateNames) stays: it only touches macros whose body Pantry wrote.
 local function MigrateAll()
   MigrateNames()                    -- cheap, and catches macros made on another character later
-  if not migrated then migrated = true; CleanLegacy() end
 end
 BF.MigrateNames = MigrateAll
 
@@ -438,16 +456,40 @@ BF.commands.timing = function()
 end
 BF.BodyFor = function(sec, c, best) return BodyFor(sec, c, best) end
 
-local pending = false
+-- When the macros follow your bags (Johannes, 2026-11-29: "why is the food/potion updating so slow"). Before, every
+-- bag change waited a fixed 2 s, and the end of a fight another 2 s. Now a bag change updates them on the next frame
+-- (BAG_UPDATE_DELAYED already comes once after a batch of slot changes), at most five times a second while the bags
+-- keep changing (looting, a vendor run), and the end of a fight updates them at once. In combat the game lets no
+-- add-on edit a macro, so a change then is only remembered and done the moment the fight ends. The bag scan reads
+-- each item's text once per session, so an update is cheap (/np timing shows the scan time).
+local queued, dirty, lastRun, retries = false, false, 0, 0
+local MIN_GAP = 0.2
+local function RunNow()
+  queued = false
+  if InCombatLockdown() then dirty = true; return end
+  dirty, lastRun = false, GetTime()
+  BF.Update()
+  if BF.scanMissing and retries < 5 then           -- an item the game hasn't loaded: again in half a second
+    retries = retries + 1; queued = true; C_Timer.After(0.5, RunNow)
+  elseif not BF.scanMissing then retries = 0 end
+end
+local function Soon(delay)
+  if InCombatLockdown() then dirty = true; return end
+  if queued then return end
+  queued = true
+  C_Timer.After(math.max(delay or 0, MIN_GAP - (GetTime() - lastRun)), RunNow)
+end
+BF.UpdateSoon = Soon
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 ev:RegisterEvent("BAG_UPDATE_DELAYED")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 ev:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")   -- weapon buffs and ammo depend on what you wield
+ev:RegisterEvent("PLAYER_LEVEL_UP")            -- items that needed a higher level become usable
 ev:SetScript("OnEvent", function(_, e)
-  if pending then return end
-  pending = true
-  C_Timer.After(e == "PLAYER_ENTERING_WORLD" and 4 or 2, function() pending = false; BF.Update() end)
+  if e == "PLAYER_ENTERING_WORLD" then retries = 0; queued = false; Soon(1)  -- bags and items settle after loading
+  elseif e == "PLAYER_REGEN_ENABLED" then retries = 0; RunNow()             -- fight over: at once, not 2 s later
+  else Soon(0) end
 end)
 
 -- ---------- stock ----------
@@ -532,7 +574,7 @@ function BF.UpdateStock(scan)
           shopping[#shopping + 1] = { macro=c.macro, label=c.label, have=have, want=want, id=d.last[c.macro], fallback=fallback }
         end
         -- chat warning when you use the last one / run out
-        if d.chat and e and have <= 1 and not firstStock and (warned[c.macro] or 99) > have and not InCombatLockdown() then
+        if d.chat and d.lastOne ~= false and e and have <= 1 and not firstStock and (warned[c.macro] or 99) > have and not InCombatLockdown() then
           BF.Print((have == 1 and "last " or "out of ") .. "|cffffd100" .. ItemName(e.id) .. "|r (" .. c.macro .. ").")
         end
         warned[c.macro] = have
@@ -815,7 +857,7 @@ local function PageName(sec) return sec.page or sec.title end
 -- First page: spec and role, and which module pages you have.
 local function BuildMain(frame)
   NewCanvas(frame)
-  local sub = Header("Neutze's Pantry", "Pick your spec here. Every module you have enabled has its own page below Neutze's Pantry on the left: click a button there to create its macro (General tab) and drop it on a bar. Turn modules on or off in the AddOns list.")
+  local sub = Header("Neutze's Pantry", "Pick your spec here. Every module you have enabled has its own page below Neutze's on the left: click a button there to create its macro (General tab) and drop it on a bar. Turn modules on or off in the AddOns list.")
   local anchor = SpecRow(sub)
   local names = {}
   for _, sec in ipairs(SortedSections()) do if not sec.group then names[#names + 1] = PageName(sec) end end
@@ -926,54 +968,63 @@ BF.Rebuild = function()
   end
 end
 
--- The Neutze's Pantry category only appears when something goes under it (a consumable module, Restock, Best
--- Buys), so a player with only Repair or Hush doesn't see an empty Pantry.
+-- One entry in the AddOns list, "Neutze's" (D1, Johannes 2026-11-29): every page of every Neutze add-on sits below
+-- it, Pantry first, then Glow, Self Buffs and the quality-of-life ones. Before, there were four top-level entries.
+local top = CreateFrame("Frame")
+top.name = "Neutze's"
+local topCategory, topRegistered = nil, false
+local function TopCategory()
+  if topRegistered then return topCategory end
+  topRegistered = true
+  if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
+    topCategory = Settings.RegisterCanvasLayoutCategory(top, top.name)
+    Settings.RegisterAddOnCategory(topCategory)
+  elseif InterfaceOptions_AddCategory then
+    InterfaceOptions_AddCategory(top)
+  end
+  return topCategory
+end
+-- The Pantry page only appears when something goes under it (a consumable module, Restock, Best Buys), so a
+-- player with only Repair or Hush doesn't see an empty Pantry.
 local mainRegistered = false
 local function MainCategory()
   if mainRegistered then return category end
   mainRegistered = true
-  if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
-    category = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
-    Settings.RegisterAddOnCategory(category)
+  local t = TopCategory()
+  panel.parent = top.name
+  if t and Settings and Settings.RegisterCanvasLayoutSubcategory then
+    category = Settings.RegisterCanvasLayoutSubcategory(t, panel, panel.name)
   elseif InterfaceOptions_AddCategory then
     InterfaceOptions_AddCategory(panel)
   end
   return category
 end
 
--- More top-level categories beside Neutze's Pantry (the consumables), each registered at login only if it gets
--- a page: Self Buffs (sleeping bag, campfire, shouts, tracking), Glow (Alerts: button highlights, stock, restock)
--- and Neutze QoL (Companion, Stable, Macros, Hush, Repair). A section picks one with sec.group.
+-- The kinds of pages, in the order they are listed below "Neutze's". A section picks one with sec.group; no
+-- group = a Pantry consumable page. The "Neutze's" page itself lists them all.
 local GROUPS = {
-  selfbuffs = { title = "Neutze's Self Buffs", text = "Buttons for the buffs you put on yourself. Each page is below Neutze's Self Buffs on the left." },
-  glow      = { title = "Neutze's Glow", text = "How your buttons light up: golden when a buff runs out or a spell is ready, a border and a count when stock is low." },
-  qol       = { title = "Neutze QoL", text = "Quality-of-life add-ons by Neutze (Repair, Hush, Companion, Stable, Macros). Each one has its own page below Neutze QoL on the left. Turn them on or off in the AddOns list." },
+  pantry    = { rank = 1, title = "Pantry", text = "food, potions, elixirs and the other consumable macros" },
+  glow      = { rank = 2, title = "Glow", text = "how your buttons light up: golden when a buff runs out or a spell is ready, a border and a count when stock is low" },
+  selfbuffs = { rank = 3, title = "Self Buffs", text = "the buffs you put on yourself and the debuffs on your target" },
+  qol       = { rank = 4, title = "Quality of life", text = "Repair, Junk, Hush, Companion, Stable, Macros, Cursor Fix" },
 }
-for _, g in pairs(GROUPS) do
-  g.panel, g.names = CreateFrame("Frame"), {}
-  g.panel.name = g.title
-  Lazy(g.panel, function(frame)
-    NewCanvas(frame)
-    local sub = Header(g.title, g.text .. (BF.HasPantry() and " Food, potions and other consumables are under Neutze's Pantry." or ""))
-    local l = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    l:SetPoint("TOPLEFT", sub, "BOTTOMLEFT", 0, -16)
-    l:SetWidth(CONTENT_W); l:SetJustifyH("LEFT")
-    l:SetText("Pages: " .. table.concat(g.names, ", ") .. ".")
-    usedHeight = usedHeight + 40
-    content:SetHeight(usedHeight + 40)
-  end)
-end
-local function GroupCategory(g)
-  if g.category ~= nil then return g.category end
-  if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
-    g.category = Settings.RegisterCanvasLayoutCategory(g.panel, g.panel.name)
-    Settings.RegisterAddOnCategory(g.category)
-  else
-    g.category = false
-    if InterfaceOptions_AddCategory then InterfaceOptions_AddCategory(g.panel) end
+for _, g in pairs(GROUPS) do g.names = {} end
+Lazy(top, function(frame)
+  NewCanvas(frame)
+  local prev = Header("Neutze's", "Small add-ons by Neutze; each one does one thing and can be switched on or off in the AddOns list. Their pages are below this one on the left. /np opens this window.")
+  for _, k in ipairs({ "pantry", "glow", "selfbuffs", "qol" }) do
+    local g = GROUPS[k]
+    if #g.names > 0 then
+      local l = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      l:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -12)
+      l:SetWidth(CONTENT_W); l:SetJustifyH("LEFT")
+      l:SetText("|cffffd100" .. g.title .. "|r (" .. g.text .. "): " .. table.concat(g.names, ", ") .. ".")
+      prev = l
+      usedHeight = usedHeight + 40
+    end
   end
-  return g.category
-end
+  content:SetHeight(usedHeight + 40)
+end)
 
 SLASH_NEUTZEPANTRY1 = "/pantry"
 SLASH_NEUTZEPANTRY2 = "/np"
@@ -1008,18 +1059,13 @@ function BF.Open()
     return
   end
   local cat, frame = mainRegistered and category, panel
-  if not mainRegistered then                       -- no Pantry: open the first Neutze category there is
-    for _, k in ipairs({ "glow", "selfbuffs", "qol" }) do
-      local g = GROUPS[k]
-      if g.category ~= nil then cat, frame = g.category, g.panel; break end
-    end
-  end
+  if not mainRegistered then cat, frame = TopCategory(), top end   -- no Pantry: the "Neutze's" page
   if cat and Settings and Settings.OpenToCategory then Settings.OpenToCategory(cat:GetID())
   elseif InterfaceOptionsFrame_OpenToCategory then InterfaceOptionsFrame_OpenToCategory(frame); InterfaceOptionsFrame_OpenToCategory(frame) end
 end
 
--- Sub-pages under "Neutze's Pantry": one per consumable module. Under the other categories (GROUPS): the Pantry
--- modules marked sec.group, and under "Neutze QoL" also Companion, Stable, Macros, Hush (BF.AddSubPage).
+-- Sub-pages under "Neutze's": the Pantry page and one per consumable module, then the pages marked sec.group (GROUPS
+-- order), and the quality-of-life add-ons' own pages: Companion, Stable, Macros, Hush, Cursor Fix (BF.AddSubPage).
 -- They are registered together at login, so the list is in module order whatever order the add-ons load in.
 local queued, registered = {}, false
 -- Every page (also those of Companion, Stable, Macros, Hush, which build themselves on first show): a frame and a
@@ -1056,15 +1102,11 @@ local function Register(q)
   local page = q.page
   if not page.neutzeLazy then Timed(page) end
   Settle(page)
-  local parent, cat = panel, nil
-  local g = q.group and GROUPS[q.group]
-  if g then
-    parent, cat = g.panel, GroupCategory(g)
-    g.names[#g.names + 1] = page.name
-  else
-    cat = MainCategory()
-  end
-  page.parent = parent.name                      -- old options window: nest under its category
+  local g = GROUPS[q.group or "pantry"] or GROUPS.qol
+  if not q.group then MainCategory() end           -- the Pantry page goes in before its first module page
+  local cat = TopCategory()
+  g.names[#g.names + 1] = page.name
+  page.parent = top.name                         -- old options window: nest under "Neutze's"
   if cat and Settings and Settings.RegisterCanvasLayoutSubcategory then
     q.sub = Settings.RegisterCanvasLayoutSubcategory(cat, page, page.name)
   elseif InterfaceOptions_AddCategory then
@@ -1077,8 +1119,8 @@ local function Opener(q)
     elseif InterfaceOptionsFrame_OpenToCategory then InterfaceOptionsFrame_OpenToCategory(q.page); InterfaceOptionsFrame_OpenToCategory(q.page) end
   end
 end
--- Returns a function that opens the page. The add-ons that call this are the QoL ones, so their pages go under
--- "Neutze QoL"; pass group "pantry" to put a page under Neutze's Pantry instead.
+-- Returns a function that opens the page. The add-ons that call this are the QoL ones, so their pages are listed
+-- with them; pass group "pantry" to list a page with the Pantry pages instead.
 function BF.AddSubPage(page, order, group)
   local q = { page = page, order = order or 1000 + #queued, group = group ~= "pantry" and (group or "qol") or nil }
   if registered then Register(q) else queued[#queued + 1] = q end
@@ -1092,7 +1134,11 @@ local function RegisterAll()
     Lazy(f, function(self) BuildSection(self, sec) end)
     queued[#queued + 1] = { page = f, order = sec.display or sec.order, group = sec.group }
   end
-  table.sort(queued, function(x, y) return x.order < y.order end)
+  local function rank(q) local g = GROUPS[q.group or "pantry"]; return g and g.rank or 4 end
+  table.sort(queued, function(x, y)
+    if rank(x) ~= rank(y) then return rank(x) < rank(y) end
+    return x.order < y.order
+  end)
   for _, q in ipairs(queued) do Register(q) end
   registered = true
   -- Build every page ahead, one every 0.1 s some seconds after login and out of combat, at the width the options

@@ -1,6 +1,13 @@
 # Changelog
 
-## v0.1.0 — 2026-11-28
+## v0.1.0 — 2026-11-30
+- One entry in the options, **Neutze's**: every Neutze add-on's page sits below it (Pantry pages first, then Glow, Self Buffs and the quality-of-life ones). Before, there were four top-level entries.
+- Macros pick only items you can use: an item whose tooltip says "Requires Level N" above your level is skipped (setting `NeutzePantryDB.usableOnly`), and they update on level-up.
+- Macros update the next frame after your bags change (at most 5 times a second), at once when a fight ends, 1 second after loading.
+- Empty-macro icons: Major Mageblood for the Mana Regen elixir, Draenic Wisdom for the Spirit elixir.
+- Safety: no more one-time clean-up of old macros; Core never deletes a macro of yours.
+- The "last one" chat line has its own switch on the Glow page.
+- Every Neutze add-on now sits in one group and one category (**Neutze's**) in the AddOns list.
 - First release as its own add-on (before, part of the Neutze's Pantry download).
 - Recipes, quest items and keys are never picked for a macro (a "Recipe: Mudjaw Snapper" was taken for Well Fed food).
 - Every price shows as gold, silver and copper, each in its coin's colour with its coin icon (Best Buys, Junk, Repair, Restock), never as a bare copper number.
