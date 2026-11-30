@@ -1,6 +1,10 @@
 # Changelog
 
 ## v0.1.0 — 2026-11-30
+- Core no longer renames macros from before v0.0.2 by name: a macro of yours called Dynamite or Bomb is never touched.
+- Each add-on prints in chat under its own name (Repair's line no longer says Pantry).
+- Glow chat reminders and hunter ammo buying are off by default (switch them on in Glow and Restock).
+- For WoW Forever only: the TOC lists Interface 16001 (Classic Era's 11509 is gone).
 - First login: one chat line says where the options are (`/np`, Options > AddOns > Neutze's).
 - One entry in the options, **Neutze's**: every Neutze add-on's page sits below it (Pantry pages first, then Glow, Self Buffs and the quality-of-life ones). Before, there were four top-level entries.
 - `/np order` sets the order of the Pantry pages in the options (`/np order reset` goes back); a page can be shown only for one class (`NeutzePantryDB.pageClass`, e.g. Ammunition for hunters), its macros keep working.
