@@ -297,8 +297,16 @@ end
 -- Never a consumable: recipes (their tooltip quotes the food they teach, "Recipe: Mudjaw Snapper" landed in the
 -- Well Fed slot), quest items and keys. By item class, not by name.
 local NOT_CONSUMABLE = { [9] = true, [12] = true, [13] = true }
+-- Items the Pantry macros never use: your own list (/np ignore <item>, account-wide, NeutzePantryDB.ignore) and, if
+-- you run Buffet, its ignore list too (setting NeutzePantryDB.useBuffetIgnore, default on).
+function BF.IgnoreList()
+  NeutzePantryDB = NeutzePantryDB or {}
+  NeutzePantryDB.ignore = NeutzePantryDB.ignore or {}
+  return NeutzePantryDB.ignore
+end
 local function Ignored(id)
-  if BuffetDB and BuffetDB.ignoredItems and BuffetDB.ignoredItems[id] then return true end
+  if BF.IgnoreList()[id] then return true end
+  if NeutzePantryDB.useBuffetIgnore ~= false and BuffetDB and BuffetDB.ignoredItems and BuffetDB.ignoredItems[id] then return true end
   local class = BF.ItemClass(id)
   return class and NOT_CONSUMABLE[class] or false
 end
@@ -352,6 +360,33 @@ end
 -- Reading a tooltip is the slow part of a bag scan, and the bags are scanned after every loot or purchase. The text
 -- of an item doesn't change, so it is read once per item ID per session.
 local textCache = {}
+-- An item from what you typed after a slash command: a Shift-clicked link, an item ID, or a name (exact name of an
+-- item in your bags, or one the game knows). Returns the item ID or nil. Shared by every list that takes items
+-- (Pantry ignore list, Junk keep and sell lists), so they all take an item the same way.
+function BF.ItemFromText(text)
+  text = (text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  if text == "" then return end
+  local id = tonumber(text:match("item:(%d+)")) or tonumber(text:match("^(%d+)$"))
+  if id then return id end
+  local name = text:lower():gsub("^%[", ""):gsub("%]$", "")
+  for bag = 0, 4 do
+    for slot = 1, (BF.GetNumSlots(bag) or 0) do
+      local bid = GetItemID(bag, slot)
+      local n = bid and GetItemInfo(bid)
+      if n and n:lower() == name then return bid end
+    end
+  end
+  local _, link = GetItemInfo(name)
+  return link and tonumber(link:match("item:(%d+)")) or nil
+end
+-- One line per item of an { [id] = true } list, for chat: "Linen Cloth, Light Leather".
+function BF.ItemListText(list)
+  local names = {}
+  for id in pairs(list or {}) do names[#names + 1] = (select(2, GetItemInfo(id))) or ("item " .. id) end
+  table.sort(names)
+  return #names > 0 and table.concat(names, ", ") or "none"
+end
+
 local function CachedText(id, bag, slot)
   local c = textCache[id]
   if c then return c[1], c[2] end
@@ -950,6 +985,41 @@ BF.commands.order = function(rest)
   for _, sec in ipairs(SortedSections()) do if sec.kind then kinds[#kinds + 1] = sec.kind .. " (" .. (sec.page or sec.title) .. ")" end end
   BF.Print(L["page order: %s"]:format(table.concat(kinds, ", ")) .. (rest ~= "" and (" " .. L["(after /reload)"]) or ""))
 end
+-- /np ignore <item>: the Pantry macros skip it (again to take it back); /np ignore lists them; /np ignore clear.
+BF.commands.ignore = function(rest)
+  local list = BF.IgnoreList()
+  if rest == "" then BF.Print("ignored by the Pantry macros: " .. BF.ItemListText(list) .. ". /np ignore <item> adds or removes one."); return end
+  if rest == "clear" then wipe(list); BF.Print("ignore list cleared."); BF.UpdateSoon(); return end
+  local id = BF.ItemFromText(rest)
+  if not id then BF.Print("no item \"" .. rest .. "\" found. Shift-click the item into the chat line after /np ignore."); return end
+  list[id] = (not list[id]) or nil
+  BF.Print((select(2, GetItemInfo(id)) or ("item " .. id)) .. (list[id] and " is ignored by the Pantry macros now." or " is used by the Pantry macros again."))
+  BF.UpdateSoon()
+end
+
+-- An Auctionator shopping list from { { id = itemID, qty = n }, ... }: the list is made or replaced under that name.
+-- Returns the number of items, or nil and why not. Used by Best Buys (Restock has its own for its shopping list).
+function BF.AuctionatorList(listName, items)
+  local A = Auctionator and Auctionator.API and Auctionator.API.v1
+  if not (A and A.CreateShoppingList) then return nil, "Auctionator is not installed." end
+  local terms = {}
+  for _, it in ipairs(items) do
+    local name = it.id and GetItemInfo(it.id)
+    if name then
+      local term
+      if A.ConvertToSearchString then
+        local ok, t = pcall(A.ConvertToSearchString, listName, { searchString = name, isExact = true, quantity = math.max(1, it.qty or 1) })
+        if ok then term = t end
+      end
+      terms[#terms + 1] = term or ('"' .. name .. '"')
+    end
+  end
+  if #terms == 0 then return nil, "nothing to buy." end
+  local ok, err = pcall(A.CreateShoppingList, listName, listName, terms)
+  if not ok then return nil, "Auctionator said: " .. tostring(err) end
+  return #terms
+end
+
 local function PageName(sec) return sec.page or sec.title end
 local function SectionIcon(sec) return sec.icon or BF.AddOnIcon(sec.addon) end
 
@@ -965,6 +1035,21 @@ local function BuildMain(frame)
   l:SetWidth(CONTENT_W); l:SetJustifyH("LEFT")
   l:SetText(#names > 0 and L["Your modules: %s."]:format(table.concat(names, ", ")) or L["No Neutze's Pantry modules are enabled."])
   usedHeight = usedHeight + 40
+  -- the ignore list: items no Pantry macro uses
+  local ig = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  ig:SetPoint("TOPLEFT", l, "BOTTOMLEFT", 0, -12)
+  ig:SetWidth(CONTENT_W); ig:SetJustifyH("LEFT")
+  ig:SetText("Never used by the macros: " .. BF.ItemListText(BF.IgnoreList()) .. ". Type |cffffd100/np ignore|r and Shift-click an item to add it (again to take it back).")
+  frame:HookScript("OnShow", function() ig:SetText("Never used by the macros: " .. BF.ItemListText(BF.IgnoreList()) .. ". Type |cffffd100/np ignore|r and Shift-click an item to add it (again to take it back).") end)
+  local bcb = CreateFrame("CheckButton", nil, content, "UICheckButtonTemplate")
+  bcb:SetSize(24, 24); bcb:SetPoint("TOPLEFT", ig, "BOTTOMLEFT", -4, -4)
+  if type(bcb.text) == "table" and bcb.text.SetText then bcb.text:SetText("") end
+  local bt = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  bt:SetPoint("LEFT", bcb, "RIGHT", 2, 0); bt:SetText("Also skip what Buffet's ignore list holds (when Buffet is installed)")
+  bcb:SetChecked(NeutzePantryDB.useBuffetIgnore ~= false)
+  bcb:SetScript("OnClick", function(self) NeutzePantryDB.useBuffetIgnore = self:GetChecked() and true or false; BF.UpdateSoon() end)
+  BF.Native(bcb, bt)
+  usedHeight = usedHeight + 70
   content:SetHeight(usedHeight + 40)
 end
 

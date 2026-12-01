@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- New: your own ignore list for the Pantry macros. `/np ignore` and Shift-click an item: no macro uses it (again to take it back); `/np ignore` alone lists them, `/np ignore clear` empties it. The Neutze's Pantry page shows the list, and a switch there turns off using Buffet's ignore list.
+
 ## v0.2.0 — 2026-12-01
 - New: menus, buttons and chat messages in German on a German client; every other language shows English. The texts sit in `Locales.lua`, so another language is one more block there.
 - New: items are recognized on a German client too. Tooltips and item names are read through a German word list (`BF.TIP_WORDS`), so the Pantry macros, Glow, Restock, Best Buys and Junk find the same items as on an English client.
