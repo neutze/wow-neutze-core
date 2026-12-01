@@ -433,8 +433,7 @@ function BF.Update()
         local _, oldIcon, oldBody = GetMacroInfo(idx)
         -- pcall: one macro the client refuses to edit must not stop the stock counts below (red borders)
         if oldBody ~= body or (icon ~= BF.ICON and oldIcon ~= icon and iconSet[c.macro] ~= icon) then
-          pcall(EditMacro, idx, c.macro, icon, body)
-          iconSet[c.macro] = icon
+          if pcall(EditMacro, idx, c.macro, icon, body) then iconSet[c.macro] = icon end
         end
       end
     end
