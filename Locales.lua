@@ -49,6 +49,17 @@ if locale == "deDE" then
   L["the page \"%s\" could not be built: %s"] = "die Seite \"%s\" konnte nicht gebaut werden: %s"
   L["type %s for the options (Options > AddOns > Neutze's). Every part has its own page there."] = "tippe %s für die Optionen (Optionen > AddOns > Neutze's). Jeder Teil hat dort seine eigene Seite."
   L["your General macro tab is full."] = "dein Makroreiter Allgemein ist voll."
+  L["none"] = "keine"
+  L["ignored by the Pantry macros: %s. /np ignore <item> adds or removes one."] = "von den Pantry-Makros ignoriert: %s. /np ignore <Gegenstand> fügt einen hinzu oder nimmt ihn heraus."
+  L["ignore list cleared."] = "Ignorierliste geleert."
+  L["no item \"%s\" found. Shift-click the item into the chat line after /np ignore."] = "kein Gegenstand \"%s\" gefunden. Klicke den Gegenstand mit Umschalt in die Chatzeile hinter /np ignore."
+  L["%s is ignored by the Pantry macros now."] = "%s wird jetzt von den Pantry-Makros ignoriert."
+  L["%s is used by the Pantry macros again."] = "%s wird wieder von den Pantry-Makros benutzt."
+  L["Auctionator is not installed."] = "Auctionator ist nicht installiert."
+  L["nothing to buy."] = "nichts zu kaufen."
+  L["Auctionator said: %s"] = "Auctionator meldet: %s"
+  L["Never used by the macros: %s. Type %s and Shift-click an item to add it (again to take it back)."] = "Nie von den Makros benutzt: %s. Tippe %s und klicke einen Gegenstand mit Umschalt an, um ihn hinzuzufügen (noch einmal nimmt ihn zurück)."
+  L["Also skip what Buffet's ignore list holds (when Buffet is installed)"] = "Auch überspringen, was auf Buffets Ignorierliste steht (wenn Buffet installiert ist)"
   -- spec names (saved in English; shown through BF.SpecLabel) and roles -- dynamic
   L["Arms / Fury"] = "Waffen / Furor" -- dynamic
   L["Protection"] = "Schutz" -- dynamic

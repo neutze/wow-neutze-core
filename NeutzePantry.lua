@@ -382,9 +382,9 @@ end
 -- One line per item of an { [id] = true } list, for chat: "Linen Cloth, Light Leather".
 function BF.ItemListText(list)
   local names = {}
-  for id in pairs(list or {}) do names[#names + 1] = (select(2, GetItemInfo(id))) or ("item " .. id) end
+  for id in pairs(list or {}) do names[#names + 1] = (select(2, GetItemInfo(id))) or L["item %d"]:format(id) end
   table.sort(names)
-  return #names > 0 and table.concat(names, ", ") or "none"
+  return #names > 0 and table.concat(names, ", ") or L["none"]
 end
 
 local function CachedText(id, bag, slot)
@@ -988,12 +988,12 @@ end
 -- /np ignore <item>: the Pantry macros skip it (again to take it back); /np ignore lists them; /np ignore clear.
 BF.commands.ignore = function(rest)
   local list = BF.IgnoreList()
-  if rest == "" then BF.Print("ignored by the Pantry macros: " .. BF.ItemListText(list) .. ". /np ignore <item> adds or removes one."); return end
-  if rest == "clear" then wipe(list); BF.Print("ignore list cleared."); BF.UpdateSoon(); return end
+  if rest == "" then BF.Print(L["ignored by the Pantry macros: %s. /np ignore <item> adds or removes one."]:format(BF.ItemListText(list))); return end
+  if rest == "clear" then wipe(list); BF.Print(L["ignore list cleared."]); BF.UpdateSoon(); return end
   local id = BF.ItemFromText(rest)
-  if not id then BF.Print("no item \"" .. rest .. "\" found. Shift-click the item into the chat line after /np ignore."); return end
+  if not id then BF.Print(L["no item \"%s\" found. Shift-click the item into the chat line after /np ignore."]:format(rest)); return end
   list[id] = (not list[id]) or nil
-  BF.Print((select(2, GetItemInfo(id)) or ("item " .. id)) .. (list[id] and " is ignored by the Pantry macros now." or " is used by the Pantry macros again."))
+  BF.Print((list[id] and L["%s is ignored by the Pantry macros now."] or L["%s is used by the Pantry macros again."]):format(select(2, GetItemInfo(id)) or L["item %d"]:format(id)))
   BF.UpdateSoon()
 end
 
@@ -1001,7 +1001,7 @@ end
 -- Returns the number of items, or nil and why not. Used by Best Buys (Restock has its own for its shopping list).
 function BF.AuctionatorList(listName, items)
   local A = Auctionator and Auctionator.API and Auctionator.API.v1
-  if not (A and A.CreateShoppingList) then return nil, "Auctionator is not installed." end
+  if not (A and A.CreateShoppingList) then return nil, L["Auctionator is not installed."], "noauctionator" end
   local terms = {}
   for _, it in ipairs(items) do
     local name = it.id and GetItemInfo(it.id)
@@ -1014,9 +1014,9 @@ function BF.AuctionatorList(listName, items)
       terms[#terms + 1] = term or ('"' .. name .. '"')
     end
   end
-  if #terms == 0 then return nil, "nothing to buy." end
+  if #terms == 0 then return nil, L["nothing to buy."], "empty" end
   local ok, err = pcall(A.CreateShoppingList, listName, listName, terms)
-  if not ok then return nil, "Auctionator said: " .. tostring(err) end
+  if not ok then return nil, L["Auctionator said: %s"]:format(tostring(err)), "error" end
   return #terms
 end
 
@@ -1039,13 +1039,13 @@ local function BuildMain(frame)
   local ig = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   ig:SetPoint("TOPLEFT", l, "BOTTOMLEFT", 0, -12)
   ig:SetWidth(CONTENT_W); ig:SetJustifyH("LEFT")
-  ig:SetText("Never used by the macros: " .. BF.ItemListText(BF.IgnoreList()) .. ". Type |cffffd100/np ignore|r and Shift-click an item to add it (again to take it back).")
-  frame:HookScript("OnShow", function() ig:SetText("Never used by the macros: " .. BF.ItemListText(BF.IgnoreList()) .. ". Type |cffffd100/np ignore|r and Shift-click an item to add it (again to take it back).") end)
+  ig:SetText(L["Never used by the macros: %s. Type %s and Shift-click an item to add it (again to take it back)."]:format(BF.ItemListText(BF.IgnoreList()), "|cffffd100/np ignore|r"))
+  frame:HookScript("OnShow", function() ig:SetText(L["Never used by the macros: %s. Type %s and Shift-click an item to add it (again to take it back)."]:format(BF.ItemListText(BF.IgnoreList()), "|cffffd100/np ignore|r")) end)
   local bcb = CreateFrame("CheckButton", nil, content, "UICheckButtonTemplate")
   bcb:SetSize(24, 24); bcb:SetPoint("TOPLEFT", ig, "BOTTOMLEFT", -4, -4)
   if type(bcb.text) == "table" and bcb.text.SetText then bcb.text:SetText("") end
   local bt = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  bt:SetPoint("LEFT", bcb, "RIGHT", 2, 0); bt:SetText("Also skip what Buffet's ignore list holds (when Buffet is installed)")
+  bt:SetPoint("LEFT", bcb, "RIGHT", 2, 0); bt:SetText(L["Also skip what Buffet's ignore list holds (when Buffet is installed)"])
   bcb:SetChecked(NeutzePantryDB.useBuffetIgnore ~= false)
   bcb:SetScript("OnClick", function(self) NeutzePantryDB.useBuffetIgnore = self:GetChecked() and true or false; BF.UpdateSoon() end)
   BF.Native(bcb, bt)
