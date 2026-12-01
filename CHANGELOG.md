@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- New: your own ignore list for the Pantry macros. `/np ignore` and Shift-click an item: no macro uses it (again to take it back); `/np ignore` alone lists them, `/np ignore clear` empties it. The Neutze's Pantry page shows the list, and a switch there turns off using Buffet's ignore list.
+
 ## v0.2.0 — 2026-12-01
 - Fixed: an empty macro whose icon is set by name is written once, not again on every bag change.
 - New: icons in the options. Every page below **Neutze's** shows its add-on's icon in the list on the left and next to the page title, and the **Neutze's** page lists the add-ons with their icons. Switch: "Show each add-on's icon in the options" on the **Neutze's** page (setting `NeutzePantryDB.optionIcons`).
