@@ -1,6 +1,7 @@
 # Changelog
 
 ## v0.2.0 — 2026-12-01
+- Fixed: an empty macro whose icon is set by name is written once, not again on every bag change.
 - New: icons in the options. Every page below **Neutze's** shows its add-on's icon in the list on the left and next to the page title, and the **Neutze's** page lists the add-ons with their icons. Switch: "Show each add-on's icon in the options" on the **Neutze's** page (setting `NeutzePantryDB.optionIcons`).
 - Fixed: code comments cleaned up; nothing changes in the game.
 

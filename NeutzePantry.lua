@@ -413,6 +413,9 @@ end
 -- No renaming of older macro names: a public add-on never renames or deletes a macro by its name alone.
 
 -- Like Buffet: only macros you created (from the panel) are kept up to date.
+-- The icon last written per macro: the game reports a macro's icon as a file number, and an icon set by name never
+-- compares equal to it, which would write the same macro again on every bag change.
+local iconSet = {}
 function BF.Update()
   if InCombatLockdown() then return end
   local best = BF.Scan()
@@ -429,7 +432,10 @@ function BF.Update()
         end
         local _, oldIcon, oldBody = GetMacroInfo(idx)
         -- pcall: one macro the client refuses to edit must not stop the stock counts below (red borders)
-        if oldBody ~= body or (icon ~= BF.ICON and oldIcon ~= icon) then pcall(EditMacro, idx, c.macro, icon, body) end
+        if oldBody ~= body or (icon ~= BF.ICON and oldIcon ~= icon and iconSet[c.macro] ~= icon) then
+          pcall(EditMacro, idx, c.macro, icon, body)
+          iconSet[c.macro] = icon
+        end
       end
     end
   end
