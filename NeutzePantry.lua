@@ -114,8 +114,36 @@ end
 
 -- sec = { kind, title, noun, order, cats, classify(name, text, use, deals) -> part or nil, useMax }
 function BF.RegisterSection(sec)
+  sec.addon = sec.addon or BF.Caller()
   table.insert(BF.sections, sec)
   table.sort(BF.sections, function(a, b) return a.order < b.order end)
+end
+
+-- Icons in the options: every page below "Neutze's" shows the icon of the add-on it belongs to, in the list on the
+-- left and next to the page title. The icon is the IconTexture of that add-on's TOC (the one the AddOns list shows);
+-- a section or page can set its own with sec.icon / page.icon. Setting: NeutzePantryDB.optionIcons (default on;
+-- false = names only), takes effect after /reload.
+local GetMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+-- The add-on folder whose file called into Core, read from the call stack ("Interface/AddOns/<folder>/...").
+function BF.Caller()
+  local stack = debugstack and debugstack(1, 12, 0) or ""
+  for folder in stack:gmatch("AddOns[/\\]([^/\\]+)[/\\]") do
+    if folder ~= "NeutzePantry" then return folder end
+  end
+end
+function BF.AddOnIcon(addon)
+  if not addon or not GetMeta then return nil end
+  local ok, tex = pcall(GetMeta, addon, "IconTexture")
+  if ok and type(tex) == "string" and tex ~= "" then return tex end
+end
+function BF.IconsOn() return not (NeutzePantryDB and NeutzePantryDB.optionIcons == false) end
+-- "|T...|t text". size 0 = the height of the text. Game icons (Interface\Icons) lose their border, like on a
+-- button; add-on logos show whole.
+function BF.IconText(tex, text, size)
+  if type(tex) ~= "string" or tex == "" or not BF.IconsOn() then return text end
+  size = size or 0
+  local crop = tex:lower():find("interface[/\\]icons[/\\]") and ":0:0:64:64:5:59:5:59" or ""
+  return "|T" .. tex .. ":" .. size .. ":" .. size .. crop .. "|t " .. text
 end
 
 local tip = CreateFrame("GameTooltip", "NeutzePantryScanTip", nil, "GameTooltipTemplate")
@@ -759,10 +787,10 @@ local function NewCanvas(frame)
   usedHeight = 70
 end
 
-local function Header(titleText, subText)
+local function Header(titleText, subText, icon)
   local title = content:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
   title:SetPoint("TOPLEFT", 16, -12)
-  title:SetText(titleText)
+  title:SetText(BF.IconText(icon, titleText, 22))
   local sub = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
   sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
   sub:SetWidth(CONTENT_W); sub:SetJustifyH("LEFT")
@@ -853,11 +881,12 @@ BF.commands.order = function(rest)
   BF.Print("page order: " .. table.concat(kinds, ", ") .. (rest ~= "" and " (after /reload)" or ""))
 end
 local function PageName(sec) return sec.page or sec.title end
+local function SectionIcon(sec) return sec.icon or BF.AddOnIcon(sec.addon) end
 
 -- First page: spec and role, and which module pages you have.
 local function BuildMain(frame)
   NewCanvas(frame)
-  local sub = Header("Neutze's Pantry", "Pick your spec here. Every module you have enabled has its own page below Neutze's on the left: click a button there to create its macro (General tab) and drop it on a bar. Turn modules on or off in the AddOns list.")
+  local sub = Header("Neutze's Pantry", "Pick your spec here. Every module you have enabled has its own page below Neutze's on the left: click a button there to create its macro (General tab) and drop it on a bar. Turn modules on or off in the AddOns list.", BF.AddOnIcon("NeutzePantry"))
   local anchor = SpecRow(sub)
   local names = {}
   for _, sec in ipairs(SortedSections()) do if not sec.group then names[#names + 1] = PageName(sec) end end
@@ -874,7 +903,7 @@ local function BuildSection(frame, sec)
   NewCanvas(frame)
   local text = sec.custom and "" or "Click a button to create its macro (General tab) and pick it up. Each macro always uses the best matching item in your bags; hover a button to see which."
   if sec.sortBySpec then text = text .. " Sorted best-first for |cffffffff" .. BF.SpecName() .. "|r (change it on the Neutze's Pantry page)." end
-  local sub = Header(PageName(sec), text)
+  local sub = Header(PageName(sec), text, SectionIcon(sec))
   local anchor
   if sec.custom then
     anchor = sec.custom(content, sub) or sub
@@ -993,7 +1022,7 @@ local function MainCategory()
   local t = TopCategory()
   panel.parent = top.name
   if t and Settings and Settings.RegisterCanvasLayoutSubcategory then
-    category = Settings.RegisterCanvasLayoutSubcategory(t, panel, panel.name)
+    category = Settings.RegisterCanvasLayoutSubcategory(t, panel, BF.IconText(BF.AddOnIcon("NeutzePantry"), panel.name))
   elseif InterfaceOptions_AddCategory then
     InterfaceOptions_AddCategory(panel)
   end
@@ -1011,7 +1040,7 @@ local GROUPS = {
 for _, g in pairs(GROUPS) do g.names = {} end
 Lazy(top, function(frame)
   NewCanvas(frame)
-  local prev = Header("Neutze's", "Small add-ons by Neutze; each one does one thing and can be switched on or off in the AddOns list. Their pages are below this one on the left. /np opens this window.")
+  local prev = Header("Neutze's", "Small add-ons by Neutze; each one does one thing and can be switched on or off in the AddOns list. Their pages are below this one on the left. /np opens this window.", BF.AddOnIcon("NeutzePantry"))
   for _, k in ipairs({ "pantry", "glow", "selfbuffs", "qol" }) do
     local g = GROUPS[k]
     if #g.names > 0 then
@@ -1023,6 +1052,19 @@ Lazy(top, function(frame)
       usedHeight = usedHeight + 40
     end
   end
+  local cb = CreateFrame("CheckButton", nil, content, "UICheckButtonTemplate")
+  cb:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", -2, -14)
+  local t = cb.Text or cb.text
+  if not t then t = cb:CreateFontString(nil, "ARTWORK", "GameFontHighlight"); t:SetPoint("LEFT", cb, "RIGHT", 2, 0) end
+  t:SetText("Show each add-on's icon in the options (after /reload)")
+  cb:SetChecked(BF.IconsOn())
+  cb:SetScript("OnClick", function(self)
+    NeutzePantryDB = NeutzePantryDB or {}
+    NeutzePantryDB.optionIcons = self:GetChecked() and true or false
+    BF.Print("icons in the options are " .. (self:GetChecked() and "on" or "off") .. " after /reload.")
+  end)
+  BF.Native(cb, t)
+  usedHeight = usedHeight + 40
   content:SetHeight(usedHeight + 40)
 end)
 
@@ -1105,10 +1147,11 @@ local function Register(q)
   local g = GROUPS[q.group or "pantry"] or GROUPS.qol
   if not q.group then MainCategory() end           -- the Pantry page goes in before its first module page
   local cat = TopCategory()
-  g.names[#g.names + 1] = page.name
+  local icon = q.icon or page.icon or BF.AddOnIcon(q.addon)
+  g.names[#g.names + 1] = BF.IconText(icon, page.name)
   page.parent = top.name                         -- old options window: nest under "Neutze's"
   if cat and Settings and Settings.RegisterCanvasLayoutSubcategory then
-    q.sub = Settings.RegisterCanvasLayoutSubcategory(cat, page, page.name)
+    q.sub = Settings.RegisterCanvasLayoutSubcategory(cat, page, BF.IconText(icon, page.name))
   elseif InterfaceOptions_AddCategory then
     InterfaceOptions_AddCategory(page)
   end
@@ -1122,7 +1165,8 @@ end
 -- Returns a function that opens the page. The add-ons that call this are the QoL ones, so their pages are listed
 -- with them; pass group "pantry" to list a page with the Pantry pages instead.
 function BF.AddSubPage(page, order, group)
-  local q = { page = page, order = order or 1000 + #queued, group = group ~= "pantry" and (group or "qol") or nil }
+  local q = { page = page, order = order or 1000 + #queued, group = group ~= "pantry" and (group or "qol") or nil,
+              addon = BF.Caller() }
   if registered then Register(q) else queued[#queued + 1] = q end
   return Opener(q)
 end
@@ -1132,7 +1176,7 @@ local function RegisterAll()
     local f = CreateFrame("Frame")
     f.name = PageName(sec)
     Lazy(f, function(self) BuildSection(self, sec) end)
-    queued[#queued + 1] = { page = f, order = Display(sec), group = sec.group }
+    queued[#queued + 1] = { page = f, order = Display(sec), group = sec.group, icon = SectionIcon(sec) }
   end
   local function rank(q) local g = GROUPS[q.group or "pantry"]; return g and g.rank or 4 end
   table.sort(queued, function(x, y)

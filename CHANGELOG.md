@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- New: icons in the options. Every page below **Neutze's** shows its add-on's icon in the list on the left and next to the page title, and the **Neutze's** page lists the add-ons with their icons. Switch: "Show each add-on's icon in the options" on the **Neutze's** page (setting `NeutzePantryDB.optionIcons`).
+
 ## v0.1.1 — 2026-12-01
 - Fixed: code comments cleaned up; nothing changes in the game.
 
