@@ -13,4 +13,5 @@
 ## X-Website: https://github.com/neutze/wow-neutze-core
 ## X-License: MIT
 
+Locales.lua
 NeutzePantry.lua

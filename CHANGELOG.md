@@ -1,6 +1,9 @@
 # Changelog
 
 ## v0.2.0 — 2026-12-01
+- New: menus, buttons and chat messages in German on a German client; every other language shows English. The texts sit in `Locales.lua`, so another language is one more block there.
+- New: items are recognized on a German client too. Tooltips and item names are read through a German word list (`BF.TIP_WORDS`), so the Pantry macros, Glow, Restock, Best Buys and Junk find the same items as on an English client.
+- New: spec names and roles show in German; the saved settings keep the English names.
 - Fixed: an empty macro whose icon is set by name is written once, not again on every bag change.
 - New: icons in the options. Every page below **Neutze's** shows its add-on's icon in the list on the left and next to the page title, and the **Neutze's** page lists the add-ons with their icons. Switch: "Show each add-on's icon in the options" on the **Neutze's** page (setting `NeutzePantryDB.optionIcons`).
 - Fixed: code comments cleaned up; nothing changes in the game.

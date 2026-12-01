@@ -7,6 +7,10 @@
 --  * Neutze's Glow, Restock, Best Buys, Self Buffs, Debuffs, Cooldowns, Repair, Junk, Hush, Cursor Fix, Companion, Stable: one job each.
 NeutzePantry = NeutzePantry or {}
 local BF = NeutzePantry
+local _, ns = ...
+local L = ns.L
+-- Spec names stay English in the saved settings (they are keys); this shows them in the player's language.
+function BF.SpecLabel(name) return L[name] end
 
 -- The Forever client is built on a newer client that dropped many old globals (GetItemInfo, GetItemCount,
 -- GetItemInfoInstant, UnitBuff, GetSpellInfo, ...) in favour of C_Item / C_Spell / C_UnitAuras. Every module
@@ -33,7 +37,7 @@ local GetItemInfo = API.GetItemInfo
 BF.VERSION = 2
 function BF.Needs(title, version)
   if (BF.VERSION or 1) >= version then return true end
-  print("|cff66ccffNeutze's|r: " .. title .. " needs a newer Neutze's Core (" .. version .. ", you have " .. (BF.VERSION or 1) .. "). Update Neutze's Core.")
+  print("|cff66ccffNeutze's|r: " .. L["%s needs a newer Neutze's Core (%d, you have %d). Update Neutze's Core."]:format(title, version, BF.VERSION or 1))
   return false
 end
 -- Add-ons that used to be Pantry modules: if the old folder is still loaded, the new one stays off so the two never
@@ -41,7 +45,7 @@ end
 local IsLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
 function BF.Replaces(title, old)
   if IsLoaded and IsLoaded(old) then
-    print("|cff66ccffNeutze's|r: " .. title .. " is off because the old folder " .. old .. " is still in Interface/AddOns. Remove that folder (it is replaced by " .. title .. ").")
+    print("|cff66ccffNeutze's|r: " .. L["%s is off because the old folder %s is still in Interface/AddOns. Remove that folder (it is replaced by %s)."]:format(title, old, title))
     return true
   end
   return false
@@ -156,6 +160,66 @@ local function GetItemID(bag, slot)
   return GetContainerItemID and GetContainerItemID(bag, slot)
 end
 
+-- Every add-on recognizes items by English tooltip words ("use:", "requires level", "stamina", "elixir", ...). On a
+-- client in another language the tooltip (and the item name) is first rewritten into those English words, so one set
+-- of rules serves every language. Lua patterns, applied in order to the lowercased text: longer phrases first.
+-- A language without a list is read as it is. To add one, copy the deDE list and translate the left side.
+BF.TIP_WORDS = {
+  deDE = {
+    {"benutzen:", "use:"}, {"benötigt stufe", "requires level"}, {"herbeigezauberter gegenstand", "conjured item"},
+    {"beim essen sitzen bleiben", "must remain seated while eating"}, {"beim trinken sitzen bleiben", "must remain seated while drinking"},
+    {"sitzen bleiben", "remain seated"}, {"gut gesättigt", "well fed"}, {"%f[%a]satt%f[%A]", "well fed"},
+    {"fügt ([%d%.]+) schaden pro sekunde hinzu", "adds %1 damage per second"}, {"schaden pro sekunde", "damage per second"},
+    {"verursachte heilung", "healing done"}, {"heilzauber", "healing spells"}, {"magische effekte", "magical spells"},
+    {"zauberschaden", "spell damage"},
+    {"feuerzauber", "fire spell"}, {"frostzauber", "frost spell"}, {"schattenzauber", "shadow spell"},
+    {"feuerschaden", "fire damage"}, {"frostschaden", "frost damage"}, {"schattenschaden", "shadow damage"},
+    {"naturschaden", "nature damage"}, {"arkanschaden", "arcane damage"}, {"heiligschaden", "holy damage"},
+    {"immun gegen betäubung", "immune to stun"}, {"immun gegen physisch", "immune to physical"}, {"immun", "immune"},
+    {"unverwundbar", "invulnerable"}, {"bewegungseinschränkend", "movement impairing"}, {"betäub", "stun"},
+    {"absorbiert", "absorbs"}, {"widerstand", "resistance"},
+    {"gesundheitsstein", "healthstone"}, {"gesundheitsregeneration", "health regeneration"},
+    {"maximale gesundheit", "maximum health"}, {"maximales mana", "maximum mana"}, {"gesundheit", "health"},
+    {"alle 5 sek", "every 5 sec"}, {"(%d) sek%.", "%1 sec"}, {"stellt", "restores"},
+    {"zugefügte[nr]?", "done"}, {"verursachte[nr]?%f[%A]", "done"}, {"verursacht", "deals "}, {"%f[%a]fügt", "inflicts"}, {"schaden", "damage"},
+    {"angriffskraft", "attack power"}, {"stärke", "strength"}, {"beweglichkeit", "agility"}, {"ausdauer", "stamina"},
+    {"intelligenz", "intellect"}, {"willenskraft", "spirit"}, {"rüstung", "armor"},
+    {"angriffsgeschwindigkeit", "attack speed"}, {"angriffstempo", "attack speed"},
+    {"zaubergeschwindigkeit", "casting speed"}, {"zaubertempo", "casting speed"},
+    {"bewegungsgeschwindigkeit", "movement speed"}, {"bewegungstempo", "movement speed"}, {"lauftempo", "run speed"},
+    {"kritische treffer", "critical strike"}, {"trefferwertung", "hit rating"}, {"trefferchance", "chance to hit"},
+    {"%f[%a]wut", "rage"}, {"rülps", "belch"}, {"angeln", "fishing"}, {"erste hilfe", "first aid"},
+    -- item names
+    {"rolle de[rs]", "scroll of"}, {"elixier", "elixir"}, {"fläschchen", "flask"}, {"phiole", "vial"},
+    {"öl de[rs]", "oil of"}, {"gebräu", "concoction"}, {"alchimist", "alchemist"}, {"schutz", "protection"},
+    {"trank", "potion"}, {"verband", "bandage"}, {"pfeil", "arrow"},
+    {"manaachat", "mana agate"}, {"manajade", "mana jade"}, {"manacitrin", "mana citrine"}, {"manarubin", "mana ruby"},
+    {"manasmaragd", "mana emerald"},
+    {"geweihter wetzstein", "consecrated sharpening stone"}, {"elementarwetzstein", "elemental sharpening stone"},
+    {"wetzstein", "sharpening stone"}, {"gewichtsstein", "weightstone"},
+    {"gesegnetes zauberöl", "blessed wizard oil"}, {"zauberöl", "wizard oil"}, {"manaöl", "mana oil"},
+    {"frostöl", "frost oil"}, {"schattenöl", "shadow oil"},
+    {"sofort wirkendes gift", "instant poison"}, {"tödliches gift", "deadly poison"}, {"wundgift", "wound poison"},
+    {"verkrüppelndes gift", "crippling poison"}, {"gedankenbenebelndes gift", "mind-numbing poison"},
+    {"dynamit", "dynamite"}, {"bombe", "bomb"}, {"granate", "grenade"}, {"pionier", "sapper"},
+    {"sprengstoff", "explosive"}, {"landmine", "land mine"}, {"ladung", "charge"},
+    {"dämonische rune", "demonic rune"}, {"dunkle rune", "dark rune"},
+    {"juju%-", "juju "}, {"von zanza", "of zanza"}, {"feuerwasser", "firewater"}, {"winterkalmar", "winter squid"},
+    {"%f[%a]roh[ers]*%f[%A]", "raw"}, {"gewürz", "spice"}, {"salz", "salt"}, {"mehl", "flour"},
+  },
+}
+local tipWords = BF.TIP_WORDS[GetLocale()]
+-- Lowercases a tooltip line or item name and, on a translated client, rewrites it into the English words above.
+function BF.Normalize(s)
+  s = s:lower()
+  if not tipWords then return s end
+  s = s:gsub("Ä", "ä"):gsub("Ö", "ö"):gsub("Ü", "ü")
+  s = s:gsub("(%d)%.(%d%d%d)", "%1%2"):gsub("(%d),(%d)", "%1.%2")     -- 1.500 -> 1500, 4,5 -> 4.5
+  for _, w in ipairs(tipWords) do s = s:gsub(w[1], w[2]) end
+  return s
+end
+local Normalize = BF.Normalize
+
 local function ReadTip()
   local first = _G["NeutzePantryScanTipTextLeft1"]
   local name = first and first:GetText() or ""
@@ -163,9 +227,9 @@ local function ReadTip()
   for i = 2, tip:NumLines() do
     local fs = _G["NeutzePantryScanTipTextLeft"..i]
     local s = fs and fs:GetText()
-    if s then t[#t+1] = s:lower() end
+    if s then t[#t+1] = Normalize(s) end
   end
-  return name:lower(), table.concat(t, " ")
+  return Normalize(name), table.concat(t, " ")
 end
 local function TooltipText(bag, slot)
   tip:ClearLines(); tip:SetOwner(WorldFrame, "ANCHOR_NONE"); tip:SetBagItem(bag, slot)
@@ -280,7 +344,7 @@ function BF.Classify(id)
   local use = p and text:sub(p) or ""
   local deals = BF.has(use, "inflict", "damage to", "deals ")
   for _, sec in ipairs(BF.sections) do
-    local part = sec.kind and sec.classify and sec.classify(name, text, use, deals)
+    local part = sec.kind and sec.classify and sec.classify(name, text, use, deals, id)
     if part then local t = {}; Match(sec, part, name, id, t, 1); return sec, t, text end
   end
 end
@@ -314,7 +378,7 @@ function BF.Scan()
         local use = p and text:sub(p) or ""
         local deals = BF.has(use, "inflict", "damage to", "deals ")
         for _, sec in ipairs(tooHigh and {} or BF.sections) do
-          local part = sec.classify and sec.classify(name, text, use, deals)
+          local part = sec.classify and sec.classify(name, text, use, deals, id)
           if part then Match(sec, part, name, id, best[sec.kind], BF.SlotCount(bag, slot)); break end
         end
       end
@@ -327,11 +391,11 @@ local function BodyFor(sec, c, best)
   if sec.body then
     local body, icon = sec.body(c, best)      -- icon: an empty icon the module asks for ("vial", "food", "drink")
     if body then return body, icon end
-    return "#showtooltip\n/run print(\"|cff66ccffNeutze's Pantry|r: nothing for " .. c.label .. " in your bags\")"
+    return "#showtooltip\n/run print(\"|cff66ccffNeutze's Pantry|r: " .. L["nothing for %s in your bags"]:format(c.label) .. "\")"
   end
   local b = best[c.key]
   return b and ("#showtooltip\n/use item:" .. b.id)
-           or ("#showtooltip\n/run print(\"|cff66ccffNeutze's Pantry|r: no " .. c.label .. " " .. sec.noun .. " in your bags\")")
+           or ("#showtooltip\n/run print(\"|cff66ccffNeutze's Pantry|r: " .. L["no %s %s in your bags"]:format(c.label, sec.noun) .. "\")")
 end
 
 -- When a macro has nothing left to use, it shows an "empty" icon instead of the "?": for potions, elixirs, flasks,
@@ -447,9 +511,9 @@ BF.commands.timing = function()
   local list = {}
   for name, t in pairs(BF.timing or {}) do list[#list + 1] = { name = name, t = t } end
   table.sort(list, function(a, b) return a.t.max > b.t.max end)
-  BF.Print(#list == 0 and "no page built yet: open some options pages first." or "page build times (slowest first):")
+  BF.Print(#list == 0 and L["no page built yet: open some options pages first."] or L["page build times (slowest first):"])
   for _, e in ipairs(list) do
-    print(string.format("  %s: last %.0f ms, slowest %.0f ms, built %d times, waited %s frames", e.name, e.t.last, e.t.max, e.t.n, tostring(e.t.wait or 0)))
+    print(string.format(L["  %s: last %.0f ms, slowest %.0f ms, built %d times, waited %s frames"], e.name, e.t.last, e.t.max, e.t.n, tostring(e.t.wait or 0)))
   end
   local t0 = debugprofilestop(); BF.Scan(); local scan = debugprofilestop() - t0
   print(string.format("  bag scan: %.0f ms", scan))
@@ -528,7 +592,7 @@ BF.STOCK_KEY = STOCK_KEY
 local warned, firstStock = {}, true            -- macro -> count at the last check (no warning on the first one)
 BF.stock, BF.shopping = {}, {}                 -- macro -> { stock = "low"|"empty"|nil, n }; list of { macro, label, have, want, id }
 
-local function ItemName(id) return id and ((GetItemInfo(id)) or ("item " .. id)) or "?" end
+local function ItemName(id) return id and ((GetItemInfo(id)) or L["item %d"]:format(id)) or "?" end
 BF.ItemName = ItemName
 
 local function MacroItem(name)
@@ -576,7 +640,7 @@ function BF.UpdateStock(scan)
         end
         -- chat warning when you use the last one / run out
         if d.chat and d.lastOne ~= false and e and have <= 1 and not firstStock and (warned[c.macro] or 99) > have and not InCombatLockdown() then
-          BF.Print((have == 1 and "last " or "out of ") .. "|cffffd100" .. ItemName(e.id) .. "|r (" .. c.macro .. ").")
+          BF.Print((have == 1 and L["last %s (%s)."] or L["out of %s (%s)."]):format("|cffffd100" .. ItemName(e.id) .. "|r", c.macro))
         end
         warned[c.macro] = have
       end
@@ -590,8 +654,8 @@ function BF.ShoppingLines()
   local lines = {}
   for _, s in ipairs(BF.shopping) do
     local what = s.id and (" " .. ItemName(s.id)) or ""
-    local note = s.fallback and ("  (using " .. ItemName(s.fallback) .. " meanwhile)") or ""
-    lines[#lines + 1] = string.format("%s %s: %d / %d, buy %d%s%s", s.macro, s.label, s.have, s.want, s.want - s.have, what, note)
+    local note = s.fallback and ("  " .. L["(using %s meanwhile)"]:format(ItemName(s.fallback))) or ""
+    lines[#lines + 1] = string.format(L["%s %s: %d / %d, buy %d%s%s"], s.macro, s.label, s.have, s.want, s.want - s.have, what, note)
   end
   return lines
 end
@@ -609,7 +673,7 @@ local function MakeOrPickup(c)
   if InCombatLockdown() then return end
   local id = GetMacroIndexByName(c.macro)
   if not id or id == 0 then
-    if GetNumMacros() >= (MAX_ACCOUNT_MACROS or 120) then print("|cff66ccffNeutze's Pantry|r: your General macro tab is full."); return end
+    if GetNumMacros() >= (MAX_ACCOUNT_MACROS or 120) then print("|cff66ccffNeutze's Pantry|r: " .. L["your General macro tab is full."]); return end
     id = CreateMacro(c.macro, BF.ICON, "#showtooltip", nil)
     BF.Update()
   end
@@ -675,9 +739,9 @@ local function Section(sec, anchor, yOff)
         local id = body and tonumber(body:match("item:(%d+)[^\n]*$") or body:match("item:(%d+)"))
         pick = id and { id = id, v = 0 }
       end
-      GameTooltip:AddLine(pick and ("Uses: " .. ((GetItemInfo(pick.id)) or ("item " .. pick.id)) .. (pick.v > 0 and (" (" .. pick.v .. ")") or "")) or ("No " .. c.label .. " " .. sec.noun .. " in your bags"), 1, 1, 1, true)
+      GameTooltip:AddLine(pick and (L["Uses: %s"]:format((GetItemInfo(pick.id)) or L["item %d"]:format(pick.id)) .. (pick.v > 0 and (" (" .. pick.v .. ")") or "")) or L["No %s %s in your bags"]:format(c.label, sec.noun), 1, 1, 1, true)
       local id = GetMacroIndexByName(c.macro)
-      GameTooltip:AddLine((id and id > 0) and "Click to pick it up and drop it on a bar." or "Click to create it in your General macros and pick it up.", .7, .7, .7, true)
+      GameTooltip:AddLine((id and id > 0) and L["Click to pick it up and drop it on a bar."] or L["Click to create it in your General macros and pick it up."], .7, .7, .7, true)
       GameTooltip:Show()
     end)
     b:SetScript("OnLeave", GameTooltip_Hide)
@@ -749,7 +813,7 @@ function BF.TargetGrid(p, anchor, onChange)
   if rows == 0 then
     rowStart = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     rowStart:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
-    rowStart:SetText("Create some Neutze's Pantry macros first (Neutze's Pantry needs to be installed).")
+    rowStart:SetText(L["Create some Neutze's Pantry macros first (Neutze's Pantry needs to be installed)."])
     rows = 1
   end
   return rowStart, rows * 22 + 8
@@ -763,7 +827,8 @@ end
 
 local specDD
 
--- Role shown next to the spec (derived from it, so there is only one thing to pick).
+-- Role shown next to the spec (derived from it, so there is only one thing to pick). Spec names are English keys;
+-- the role comes back in English ("Tank", "Healer", "Damage"), shown through L.
 function BF.Role()
   local n = BF.SpecName()
   if n:find("Protection") or n:find("Bear") then return "Tank" end
@@ -808,7 +873,7 @@ local function SpecRow(anchor)
   local sl = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   sl:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -16)
   local _, cname = UnitClass("player")
-  sl:SetText((UnitClass("player") or cname or "Class") .. " spec:")
+  sl:SetText(L["%s spec:"]:format(UnitClass("player") or cname or L["Class"]))
   local role = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   local function pick(i) BF.ApplySpec(i); BF.Update(); BF.Rebuild() end
   if UIDropDownMenu_Initialize then
@@ -818,7 +883,7 @@ local function SpecRow(anchor)
       UIDropDownMenu_Initialize(specDD, function()
         for i, sp in ipairs(BF.Specs()) do
           local info = UIDropDownMenu_CreateInfo()
-          info.text, info.checked = sp[1], (sp[1] == BF.SpecName())
+          info.text, info.checked = L[sp[1]], (sp[1] == BF.SpecName())
           info.func = function() CloseDropDownMenus(); pick(i) end
           UIDropDownMenu_AddButton(info)
         end
@@ -826,11 +891,11 @@ local function SpecRow(anchor)
     end
     specDD:SetParent(content); specDD:Show()
     specDD:ClearAllPoints(); specDD:SetPoint("LEFT", sl, "RIGHT", -8, -2)
-    UIDropDownMenu_SetText(specDD, BF.SpecName())
+    UIDropDownMenu_SetText(specDD, L[BF.SpecName()])
     role:SetPoint("LEFT", specDD, "RIGHT", 120, 2)
   else
     local b = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
-    b:SetSize(170, 22); b:SetPoint("LEFT", sl, "RIGHT", 8, 0); b:SetText(BF.SpecName())
+    b:SetSize(170, 22); b:SetPoint("LEFT", sl, "RIGHT", 8, 0); b:SetText(L[BF.SpecName()])
     b:SetScript("OnClick", function()
       local specs, cur = BF.Specs(), 0
       for i, sp in ipairs(specs) do if sp[1] == BF.SpecName() then cur = i end end
@@ -838,11 +903,11 @@ local function SpecRow(anchor)
     end)
     role:SetPoint("LEFT", b, "RIGHT", 16, 0)
   end
-  role:SetText("Role: |cffffffff" .. BF.Role() .. "|r")
+  role:SetText(L["Role: %s"]:format("|cffffffff" .. L[BF.Role()] .. "|r"))
   local note = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   note:SetPoint("TOPLEFT", sl, "BOTTOMLEFT", 0, -12)
   note:SetWidth(CONTENT_W); note:SetJustifyH("LEFT")
-  note:SetText("Food, elixir, flask, potion, scroll and juju buttons are sorted best-first for this spec, \"Best for my spec\" eats the right food, and Weapon Buffs picks wizard oil for casters.")
+  note:SetText(L["Food, elixir, flask, potion, scroll and juju buttons are sorted best-first for this spec, \"Best for my spec\" eats the right food, and Weapon Buffs picks wizard oil for casters."])
   usedHeight = usedHeight + 60
   return note
 end
@@ -883,7 +948,7 @@ BF.commands.order = function(rest)
   end
   local kinds = {}
   for _, sec in ipairs(SortedSections()) do if sec.kind then kinds[#kinds + 1] = sec.kind .. " (" .. (sec.page or sec.title) .. ")" end end
-  BF.Print("page order: " .. table.concat(kinds, ", ") .. (rest ~= "" and " (after /reload)" or ""))
+  BF.Print(L["page order: %s"]:format(table.concat(kinds, ", ")) .. (rest ~= "" and (" " .. L["(after /reload)"]) or ""))
 end
 local function PageName(sec) return sec.page or sec.title end
 local function SectionIcon(sec) return sec.icon or BF.AddOnIcon(sec.addon) end
@@ -891,14 +956,14 @@ local function SectionIcon(sec) return sec.icon or BF.AddOnIcon(sec.addon) end
 -- First page: spec and role, and which module pages you have.
 local function BuildMain(frame)
   NewCanvas(frame)
-  local sub = Header("Neutze's Pantry", "Pick your spec here. Every module you have enabled has its own page below Neutze's on the left: click a button there to create its macro (General tab) and drop it on a bar. Turn modules on or off in the AddOns list.", BF.AddOnIcon("NeutzePantry"))
+  local sub = Header("Neutze's Pantry", L["Pick your spec here. Every module you have enabled has its own page below Neutze's on the left: click a button there to create its macro (General tab) and drop it on a bar. Turn modules on or off in the AddOns list."], BF.AddOnIcon("NeutzePantry"))
   local anchor = SpecRow(sub)
   local names = {}
   for _, sec in ipairs(SortedSections()) do if not sec.group then names[#names + 1] = PageName(sec) end end
   local l = content:CreateFontString(nil, "OVERLAY", #names > 0 and "GameFontHighlightSmall" or "GameFontRed")
   l:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -16)
   l:SetWidth(CONTENT_W); l:SetJustifyH("LEFT")
-  l:SetText(#names > 0 and ("Your modules: " .. table.concat(names, ", ") .. ".") or "No Neutze's Pantry modules are enabled.")
+  l:SetText(#names > 0 and L["Your modules: %s."]:format(table.concat(names, ", ")) or L["No Neutze's Pantry modules are enabled."])
   usedHeight = usedHeight + 40
   content:SetHeight(usedHeight + 40)
 end
@@ -906,8 +971,8 @@ end
 -- One page per module (section).
 local function BuildSection(frame, sec)
   NewCanvas(frame)
-  local text = sec.custom and "" or "Click a button to create its macro (General tab) and pick it up. Each macro always uses the best matching item in your bags; hover a button to see which."
-  if sec.sortBySpec then text = text .. " Sorted best-first for |cffffffff" .. BF.SpecName() .. "|r (change it on the Neutze's Pantry page)." end
+  local text = sec.custom and "" or L["Click a button to create its macro (General tab) and pick it up. Each macro always uses the best matching item in your bags; hover a button to see which."]
+  if sec.sortBySpec then text = text .. " " .. L["Sorted best-first for %s (change it on the Neutze's Pantry page)."]:format("|cffffffff" .. L[BF.SpecName()] .. "|r") end
   local sub = Header(PageName(sec), text, SectionIcon(sec))
   local anchor
   if sec.custom then
@@ -946,7 +1011,7 @@ local function SafeBuild(frame, build)
     frame.built = false
     if not frame.reported then
       frame.reported = true
-      print("|cff66ccffNeutze's Pantry|r: the page \"" .. tostring(frame.name) .. "\" could not be built: " .. tostring(err))
+      print("|cff66ccffNeutze's Pantry|r: " .. L["the page \"%s\" could not be built: %s"]:format(tostring(frame.name), tostring(err)))
     end
   end
 end
@@ -1037,15 +1102,15 @@ end
 -- The kinds of pages, in the order they are listed below "Neutze's". A section picks one with sec.group; no
 -- group = a Pantry consumable page. The "Neutze's" page itself lists them all.
 local GROUPS = {
-  pantry    = { rank = 1, title = "Pantry", text = "food, potions, elixirs and the other consumable macros" },
-  glow      = { rank = 2, title = "Glow", text = "how your buttons light up: golden when a buff runs out or a spell is ready, a border and a count when stock is low" },
-  selfbuffs = { rank = 3, title = "Self Buffs", text = "the buffs you put on yourself and the debuffs on your target" },
-  qol       = { rank = 4, title = "Quality of life", text = "Repair, Junk, Hush, Companion, Stable, Cursor Fix" },
+  pantry    = { rank = 1, title = "Pantry", text = L["food, potions, elixirs and the other consumable macros"] },
+  glow      = { rank = 2, title = L["Glow"], text = L["how your buttons light up: golden when a buff runs out or a spell is ready, a border and a count when stock is low"] },
+  selfbuffs = { rank = 3, title = L["Self Buffs"], text = L["the buffs you put on yourself and the debuffs on your target"] },
+  qol       = { rank = 4, title = L["Quality of life"], text = L["Repair, Junk, Hush, Companion, Stable, Cursor Fix"] },
 }
 for _, g in pairs(GROUPS) do g.names = {} end
 Lazy(top, function(frame)
   NewCanvas(frame)
-  local prev = Header("Neutze's", "Small add-ons by Neutze; each one does one thing and can be switched on or off in the AddOns list. Their pages are below this one on the left. /np opens this window.", BF.AddOnIcon("NeutzePantry"))
+  local prev = Header("Neutze's", L["Small add-ons by Neutze; each one does one thing and can be switched on or off in the AddOns list. Their pages are below this one on the left. /np opens this window."], BF.AddOnIcon("NeutzePantry"))
   for _, k in ipairs({ "pantry", "glow", "selfbuffs", "qol" }) do
     local g = GROUPS[k]
     if #g.names > 0 then
@@ -1061,12 +1126,12 @@ Lazy(top, function(frame)
   cb:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", -2, -14)
   local t = cb.Text or cb.text
   if not t then t = cb:CreateFontString(nil, "ARTWORK", "GameFontHighlight"); t:SetPoint("LEFT", cb, "RIGHT", 2, 0) end
-  t:SetText("Show each add-on's icon in the options (after /reload)")
+  t:SetText(L["Show each add-on's icon in the options (after /reload)"])
   cb:SetChecked(BF.IconsOn())
   cb:SetScript("OnClick", function(self)
     NeutzePantryDB = NeutzePantryDB or {}
     NeutzePantryDB.optionIcons = self:GetChecked() and true or false
-    BF.Print("icons in the options are " .. (self:GetChecked() and "on" or "off") .. " after /reload.")
+    BF.Print(self:GetChecked() and L["icons in the options are on after /reload."] or L["icons in the options are off after /reload."])
   end)
   BF.Native(cb, t)
   usedHeight = usedHeight + 40
@@ -1086,7 +1151,7 @@ SlashCmdList.NEUTZEPANTRY = function(msg)
       if sec.cats then print("|cff66ccffNeutze's Pantry|r, " .. sec.title .. ":") end
       for _, c in ipairs(sec.cats or {}) do
         local b = best[sec.kind][c.key]
-        if b then print(string.format("  %s: %s (%d)", c.macro, (GetItemInfo(b.id)) or ("item "..b.id), b.v)) end
+        if b then print(string.format("  %s: %s (%d)", c.macro, (GetItemInfo(b.id)) or L["item %d"]:format(b.id), b.v)) end
       end
     end
     return
@@ -1102,7 +1167,7 @@ function BF.Open()
       openAfterCombat:SetScript("OnEvent", function(self) self:UnregisterEvent("PLAYER_REGEN_ENABLED"); BF.Open() end)
     end
     openAfterCombat:RegisterEvent("PLAYER_REGEN_ENABLED")
-    BF.Print("opens when you leave combat.")
+    BF.Print(L["opens when you leave combat."])
     return
   end
   local cat, frame = mainRegistered and category, panel
@@ -1214,7 +1279,7 @@ login:SetScript("OnEvent", function()
   if not NeutzePantryDB.welcomed then
     NeutzePantryDB.welcomed = true
     C_Timer.After(8, function()
-      print("|cff66ccffNeutze's|r: type |cffffd100/np|r for the options (Options > AddOns > Neutze's). Every part has its own page there.")
+      print("|cff66ccffNeutze's|r: " .. L["type %s for the options (Options > AddOns > Neutze's). Every part has its own page there."]:format("|cffffd100/np|r"))
     end)
   end
 end)
